@@ -1,6 +1,6 @@
 # OpenCV_Project_02
 
-웹캠 영상에서 얼굴과 물체를 찾아 화면에 표시하는 OpenCV 실습 프로그램 모음입니다.
+웹캠 영상에서 얼굴, 물체, 색, 손을 찾아 화면에 표시하는 OpenCV 실습 프로그램 모음입니다.
 
 | 파일 | 하는 일 | 창 이름 |
 |---|---|---|
@@ -15,6 +15,10 @@
 | `d4_cloak.py` | 같은 투명 망토를 웹캠 대신 `d4_test.mp4` 영상으로 (첫 프레임이 배경) | `Cloak`, `Mask` |
 | `d4_make_backgrounds.py` | 크로마키 배경 그림(`d4_background1.jpg`, `d4_background2.jpg`)을 만듦 | - |
 | `d4_chroma.py` | 초록 천 자리에 배경 그림을 넣는 크로마키, 색 범위 슬라이더, 색 남기기 모드 | `Chroma`, `Mask` |
+| `d5_hand_start.py` | 손 관절 21개를 찾아 점으로 찍는 틀 코드 (MediaPipe) | `Hand` |
+| `d5_draw.py` | 거울 화면에서 검지 끝이 지나간 자리에 선을 그림 | `Draw` |
+| `d5_paint.py` | 손 모양만으로 그리기·옮기기·지우기, 색 상자와 전체 지우기 상자 | `Paint` |
+| `d5_trace.py` | 웹캠 대신 `d5_hand.mp4` 영상과 `d5_hand.json` 관절 좌표로 검지 끝 따라 그리기 | `Draw` |
 
 ## 설치
 
@@ -28,14 +32,28 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+d5 손 프로그램은 MediaPipe가 필요해서 가상환경을 하나 더 만듭니다.
+MediaPipe는 `opencv-contrib-python`을 함께 설치하는데, 이것이 `.venv`의 `opencv-python`과 충돌하기 때문에 따로 둡니다.
+
+```bash
+python3 -m venv .venv-hand
+.venv-hand/bin/pip install -r requirements-hand.txt
+```
+
 ## 실행
 
 ```bash
 python d2_camera.py   # 다른 프로그램도 같은 방식으로 실행
 ```
 
+d5 손 프로그램은 `.venv-hand`의 Python으로 실행합니다. (`d5_trace.py`는 MediaPipe를 쓰지 않아 `.venv`로도 됩니다.)
+
+```bash
+.venv-hand/bin/python d5_paint.py
+```
+
 모든 프로그램은 영상 창에서 `q`를 누르면 끝납니다.
-카메라를 열지 못하면 창을 띄우지 않고 `카메라 0번을 열지 못했습니다.`를 출력한 뒤 끝납니다.
+카메라를 열지 못하면 창을 띄우지 않고 `카메라 0번을 열지 못했습니다.`(d5는 `웹캠을 열지 못했습니다.`)를 출력한 뒤 끝납니다.
 
 ### d2_face.py — 얼굴 검출
 
@@ -129,10 +147,61 @@ python d2_camera.py   # 다른 프로그램도 같은 방식으로 실행
 - 마스크를 조금 넓히고 흐려서 경계를 부드럽게 섞고, 경계에 남는 초록빛은 줄입니다.
 - 왼쪽 위에 지금 모드와 천이 화면에서 차지하는 비율(예: `PICTURE 1  Color 24.4%`)을 표시합니다.
 
+### d5 손 관절 번호
+
+MediaPipe 손 관절 탐지기는 손 하나에 관절 21개의 좌표를 돌려줍니다.
+좌표 `x`, `y`는 픽셀이 아니라 화면 크기에 대한 0~1 비율이라, 너비·높이를 곱해 픽셀로 바꿔 씁니다.
+
+| 번호 | 관절 |
+|---|---|
+| 0 | 손목 |
+| 4 | 엄지 끝 |
+| 6 / 8 | 검지 가운데 마디 / 검지 끝 |
+| 10 / 12 | 중지 가운데 마디 / 중지 끝 |
+| 14 / 16 | 약지 가운데 마디 / 약지 끝 |
+| 18 / 20 | 소지 가운데 마디 / 소지 끝 |
+
+손가락이 펴졌는지는 **손가락 끝이 가운데 마디보다 손목에서 더 멀면 편 것**으로 판단합니다.
+위아래(y)로만 비교하면 손을 기울였을 때 틀리므로 손목에서의 거리로 비교합니다. 엄지는 보지 않습니다.
+
+### d5_draw.py — 검지로 그리기
+
+| 키 | 동작 |
+|---|---|
+| `c` | 선 모두 지우기 |
+| `s` | 웹캠 화면과 선을 함께 `d5_draw.png`로 저장 (검지 끝 원과 안내 글자는 빼고) |
+| `q` | 끝내기 |
+
+- 화면을 좌우로 뒤집어 거울처럼 보여 줍니다. 탐지도 뒤집은 화면에서 해야 좌표가 화면과 맞습니다.
+- 선은 웹캠 프레임이 아니라 따로 둔 캔버스에 그리고, 매 프레임 웹캠 화면 위에 얹습니다. 그래서 손을 치워도 선이 남습니다.
+- 바로 전 프레임의 검지 끝과 지금 위치를 `cv2.line`으로 이어 끊기지 않게 그립니다. 손이 사라지면 전 위치를 `None`으로 끊어서, 다른 곳에 다시 넣어도 이어지지 않습니다.
+
+### d5_paint.py — 손 모양 그림판
+
+| 손 모양 | 화면 글자 | 동작 |
+|---|---|---|
+| 검지만 편다 | `DRAW` | 검지 끝을 따라 선을 그림 |
+| 검지와 중지를 편다 | `MOVE` | 그리지 않고 옮겨 가기만 함 (다시 `DRAW`면 새 선) |
+| 주먹을 쥔다 | `ERASE` | 주먹이 지나간 자리를 지움 |
+| 그 밖의 모양 / 손 없음 | `OTHER` / `NO HAND` | 아무것도 안 함 |
+
+- 화면 위쪽 색 상자(빨강, 노랑, 초록, 파랑, 보라)에 검지 끝을 대면 그 뒤에 그리는 선의 색이 바뀝니다. 이미 그린 선은 그대로입니다.
+- 맨 오른쪽 `CLEAR` 상자에 검지 끝을 대면 모두 지워집니다. 주먹일 때는 상자가 반응하지 않습니다.
+- 같은 손 모양이 3프레임 이어져야 글자가 바뀌어, 손을 바꾸는 도중에 깜빡이지 않습니다.
+- 키보드는 `q`(끝내기)만 씁니다.
+
+### d5_trace.py — 영상과 JSON으로 따라 그리기
+
+- 웹캠과 MediaPipe 대신 `d5_hand.mp4`와 프레임마다 손 관절 좌표를 담은 `d5_hand.json`을 씁니다.
+- `d5_hand.json`의 좌표는 **뒤집기 전** 영상 기준이라, 거울 화면에서는 x를 `1 - x`로 바꿔 씁니다.
+- 검지만 편 동안 빨간 선을 긋고, 손이 없거나 검지·중지를 편 프레임에서는 끊습니다. 검지 끝에는 초록 원을 그립니다.
+- `c`로 선을 지우고, 영상이 끝나거나 `q`를 누르면 끝납니다.
+
 ## 구조
 
 `d2_camera.py`의 `run()` 함수가 카메라 열기, 화면 표시, 키 입력, 카메라 해제를 맡습니다.
 나머지 프로그램은 프레임 위에 그림을 그리는 함수만 만들어 `run()`에 넘깁니다.
+(영상 파일을 쓰는 `d4_cloak.py`, `d5_trace.py`와 MediaPipe를 쓰는 d5 프로그램은 `run()` 없이 혼자 돌아갑니다.)
 
 ```python
 from d2_camera import run
@@ -152,6 +221,7 @@ run("Window", draw, on_key=handle)    # q 이외의 키도 처리할 때
 |---|---|---|
 | `face_detection_yunet_2023mar.onnx` | 얼굴 검출 (YuNet) | [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) |
 | `yolov8n.pt` | 물체 검출 (YOLOv8n, COCO 80종) | [Ultralytics](https://github.com/ultralytics/ultralytics) |
+| `hand_landmarker.task` | 손 관절 21개 검출 (MediaPipe Hand Landmarker) | [Google MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) |
 
 ## 어려웠던 점
 
