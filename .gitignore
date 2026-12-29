@@ -4,3 +4,5 @@ __pycache__/
 runs/
 shot_*.jpg
 d4_result.jpg
+.venv-hand/
+d5_draw.png
